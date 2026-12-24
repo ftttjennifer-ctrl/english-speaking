@@ -1,0 +1,39 @@
+name: Generate reference audio and deploy
+on:
+  push:
+    branches: [main]
+    paths: [index.html, '.github/workflows/reference-audio.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng
+      - run: |
+          python3 - <<'PY'
+          import re, ast, pathlib, subprocess
+          html=pathlib.Path('index.html').read_text()
+          lessons=ast.literal_eval(re.search(r'const lessons=(.*?);',html).group(1))
+          pathlib.Path('audio').mkdir(exist_ok=True)
+          for u, lesson in enumerate(lessons,1):
+              for i, item in enumerate(lesson[1:],1):
+                  phrase=item.split('|')[0].replace('’',"'")
+                  subprocess.run(['espeak-ng','-v','en-us','-s','135','-w',f'audio/u{u}-{i}.wav',phrase],check=True)
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
